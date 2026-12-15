@@ -34,6 +34,7 @@ struct MacExpertApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var installedMenu: NSMenu?
+    private var menuBarIcon: MenuBarIcon?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 先装好标准 App 菜单，主窗口打开时就能直接用。
@@ -59,6 +60,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FeatureRegistry.installAll()
         MainActor.assumeIsolated {
             TranslationPanelController.install()
+            menuBarIcon = MenuBarIcon()
+            menuBarIcon?.install()
         }
 
         #if MACEXPERT_DEV_HOOKS

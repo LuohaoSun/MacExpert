@@ -202,6 +202,72 @@ private func testFeatureRegistry() {
     checkEqual(settings.feature, nil, "设置页不属于任何 feature")
 }
 
+// MARK: - 菜单栏图标
+
+@MainActor
+private func testMenuBarIcon() {
+    let suite = "MacExpert.Menu.\(UUID())"
+    let defaults = UserDefaults(suiteName: suite)!
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+    let secrets = TranslationSecretStore(fileURL: root.appendingPathComponent("translation.key"))
+    defer {
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: root)
+    }
+    let app = AppState(defaults: defaults)
+    check(app.showMenuBarIcon, "默认显示菜单栏图标")
+    app.showMenuBarIcon = false
+    check(!AppState(defaults: defaults).showMenuBarIcon, "重启后仍隐藏图标")
+    let wasPreview = RuntimeFlags.isRenderingPreview
+    RuntimeFlags.isRenderingPreview = true
+    app.showMenuBarIcon = true
+    RuntimeFlags.isRenderingPreview = wasPreview
+    check(!AppState(defaults: defaults).showMenuBarIcon, "离屏预览不覆盖图标偏好")
+    app.showMenuBarIcon = true
+    check(AppState(defaults: defaults).showMenuBarIcon, "重新显示后记住选择")
+
+    let store = KeyMappingStore(defaults: defaults)
+    store.setEnabled(false) // 测试期间不启动鼠标监听
+    let mapping = KeyMappingFeature(store: store)
+    let translation = TranslationFeature(store: TranslationStore(defaults: defaults), secrets: secrets)
+    let icon = MenuBarIcon(app: app, mapping: mapping, translation: translation)
+    let menu = icon.makeMenu()
+    checkEqual(menu.items.map(\.title), ["打开面板", "保存"], "菜单仅有两个操作")
+    check(menu.items.allSatisfy { $0.target === icon && $0.action != nil }, "菜单项绑定到图标控制器")
+    app.section = .settings
+    check(icon.validateMenuItem(menu.items[0]), "打开面板始终可用")
+    check(!icon.validateMenuItem(menu.items[1]), "普通设置自动保存，菜单保存置灰")
+    app.section = .feature(.translate)
+    translation.loadKeyIfNeeded()
+    check(!icon.canSave, "没有翻译草稿时不可保存")
+    translation.draftModel = "test-model"
+    translation.draftKey = "test-only"
+    check(icon.canSave, "修改翻译配置后可保存")
+    app.section = .feature(.keyMapping)
+    mapping.openEditor()
+    check(!icon.canSave, "空映射不可保存")
+    mapping.editorContext?.model.setCombo(KeyCombo(keyCode: UInt16(kVK_ANSI_C), keyLabel: "C", modifiers: [.command]))
+    check(icon.canSave, "有效的映射可以保存")
+    mapping.editorContext?.model.isRecordingShortcut = true
+    check(!icon.canSave, "录制期间不能提交旧组合")
+    mapping.editorContext?.model.isRecordingShortcut = false
+    icon.save()
+    checkEqual(store.loadMappings().count, 1, "保存映射并持久化")
+    check(mapping.editorContext == nil && !icon.canSave, "保存成功后关闭编辑器")
+    check(translation.hasUnsavedChanges && secrets.load().isEmpty, "保存映射不会提交翻译配置")
+    app.section = .feature(.translate)
+    icon.save()
+    checkEqual(translation.saveState, .saved, "菜单保存后更新页面反馈")
+    check(!icon.canSave && translation.model == "test-model", "保存后配置生效且保存置灰")
+    translation.draftKey = "   "
+    translation.draftModel = "model-2"
+    icon.save()
+    check(secrets.load() == "test-only", "空白密钥不会覆盖已有密钥")
+    translation.draftModel = ""
+    check(!translation.saveDraft() && translation.hasUnsavedChanges, "无效草稿保留待修正")
+    checkEqual(translation.model, "model-2", "保存失败不改变已生效配置")
+}
+
 // MARK: - 主窗口启动策略
 
 private func testMainWindowLaunch() {
@@ -1670,6 +1736,7 @@ struct UnitTests {
         testClean()
         testDerivedParameters()
         testFeatureRegistry()
+        testMenuBarIcon()
         testMainWindowLaunch()
         testTerminalDirectory()
         testHotkeyDescriptions()

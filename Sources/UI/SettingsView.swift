@@ -102,6 +102,15 @@ struct SettingsView: View {
                         .font(.callout)
                         .foregroundStyle(.red)
                 }
+
+                Divider()
+
+                SettingsRow("显示菜单栏图标", detail: "通过 ⌘ 图标打开面板或保存当前编辑。隐藏图标不影响系统监控。") {
+                    Toggle("显示菜单栏图标", isOn: $app.showMenuBarIcon)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                }
             }
         }
     }

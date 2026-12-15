@@ -69,7 +69,7 @@ final class KeyMappingFeature: ObservableObject {
     @Published var pendingDelete: KeyMapping?
     @Published var advancedExpanded = false
 
-    private init(store: KeyMappingStore = KeyMappingStore()) {
+    init(store: KeyMappingStore = KeyMappingStore()) {
         self.store = store
         self.mappings = store.loadMappings()
         self.enabled = store.isEnabled

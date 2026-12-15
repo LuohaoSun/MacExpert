@@ -115,7 +115,7 @@ enum MainSection: Hashable, Identifiable {
 final class AppState: ObservableObject {
     static let shared = AppState()
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
 
     let typeClip = TypeClipFeature.shared
 
@@ -130,6 +130,13 @@ final class AppState: ObservableObject {
         didSet { defaults.set(sidebarVisible, forKey: "sidebarVisible") }
     }
 
+    @Published var showMenuBarIcon: Bool {
+        didSet {
+            guard !RuntimeFlags.isRenderingPreview else { return }
+            defaults.set(showMenuBarIcon, forKey: "showMenuBarIcon")
+        }
+    }
+
     @Published var trusted: Bool = AXIsProcessTrusted()
     @Published var loginEnabled: Bool = SMAppService.mainApp.status == .enabled
     @Published var loginError: String?
@@ -137,7 +144,9 @@ final class AppState: ObservableObject {
     /// app 每次重新激活时的统一刷新入口（Combine 订阅，常驻）。
     private var activationObserver: AnyCancellable?
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        showMenuBarIcon = defaults.object(forKey: "showMenuBarIcon") as? Bool ?? true
         sidebarVisible = defaults.object(forKey: "sidebarVisible") as? Bool ?? true
 
         // 从 0.1.0 的 selectedFeature 迁移到新的 mainSection。

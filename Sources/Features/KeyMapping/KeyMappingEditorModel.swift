@@ -7,6 +7,13 @@ import Foundation
 struct KeyMappingEditorContext: Identifiable {
     let id: UUID
     let model: KeyMappingEditorModel
+
+    func save() {
+        guard !RuntimeFlags.isRenderingPreview, model.feature.editorContext?.model === model,
+              model.canSave, let mapping = model.buildMapping() else { return }
+        model.cancel()
+        model.feature.finishEditor(context: self, mapping: mapping)
+    }
 }
 
 // MARK: - 编辑状态
@@ -75,7 +82,7 @@ final class KeyMappingEditorModel: ObservableObject {
     }
 
     var canSave: Bool {
-        combo != nil && errors.isEmpty
+        !showDeleteConfirm && !isCapturingButton && !isRecordingShortcut && combo != nil && errors.isEmpty
     }
 
     var summaryName: String {

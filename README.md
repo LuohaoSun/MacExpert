@@ -2,7 +2,7 @@
 
 一组 macOS 效率工具。关掉主窗口后继续在后台运行，不占 Dock。
 
-当前版本 **1.4.0** · [下载](https://github.com/LuohaoSun/MacExpert/releases/latest) · [发布说明](Docs/RELEASE_NOTES-1.4.0.md)
+当前版本 **1.4.1** · [下载](https://github.com/LuohaoSun/MacExpert/releases/latest) · [发布说明](Docs/RELEASE_NOTES-1.4.1.md)
 
 ## 剪贴板敲入
 
@@ -58,7 +58,13 @@ macOS 15 或更高版本，Apple 芯片。
 
 从 [Releases](https://github.com/LuohaoSun/MacExpert/releases/latest) 下载 DMG，把 `MacExpert.app` 拖进「应用程序」。升级前请先退出旧版。首次打开时，若系统拦截，请确认下载来源，再到「系统设置 → 隐私与安全性」点「仍要打开」。剪贴板敲入、鼠标按键映射和平滑滚动需要在「辅助功能」中允许 MacExpert。
 
-从「应用程序」或聚焦搜索打开 MacExpert 即可进入主窗口。各项开关在对应的功能页中，菜单栏只保留按需开启的系统监控。要完全退出，请在主窗口按 `⌘Q`。
+从「应用程序」或聚焦搜索打开 MacExpert 即可进入主窗口。各项开关在对应的功能页中。要完全退出，请在主窗口按 `⌘Q`。
+
+## 菜单栏图标
+
+点菜单栏的 ⌘ 图标可选择「打开面板」或「保存」。前者打开主窗口，后者保存当前编辑的鼠标映射或翻译服务配置。普通设置自动保存，无需手动提交时「保存」会置灰。
+
+在「设置 → 通用」中可关闭「显示菜单栏图标」。这个选项默认开启，重启后保留，不影响网速和 CPU/GPU 监控项。
 
 ## 说明
 
