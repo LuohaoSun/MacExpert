@@ -1,31 +1,45 @@
 import AppKit
 import Combine
 
-/// 独立于网速和 CPU/GPU 状态项。只在拉开菜单时查询当前编辑状态。
-@MainActor
-final class MenuBarIcon: NSObject, NSMenuItemValidation {
-    private let app: AppState
-    private let mapping: KeyMappingFeature
-    private let translation: TranslationFeature
-    private var item: NSStatusItem?
-    private var visibility: AnyCancellable?
+/// AppKit 可能先结束菜单跟踪，再将同一次按下转发给状态栏按钮。
+struct MenuClickState {
+    enum Action { case open, close, ignore }
+    private var tracking = false
+    private var closedAt: TimeInterval?
 
-    init(app: AppState = .shared, mapping: KeyMappingFeature = .shared, translation: TranslationFeature = .shared) {
-        self.app = app
-        self.mapping = mapping
-        self.translation = translation
-        super.init()
+    mutating func press(at timestamp: TimeInterval?) -> Action {
+        if let timestamp, let closedAt, timestamp <= closedAt { return .ignore }
+        if tracking { return .close }
+        tracking = true
+        return .open
     }
 
-    func install() {
+    mutating func didClose(at timestamp: TimeInterval) {
+        tracking = false
+        closedAt = timestamp
+    }
+}
+
+/// 独立于网速和 CPU/GPU 状态项，复用主窗口的应用菜单操作。
+@MainActor
+final class MenuBarIcon: NSObject {
+    private var item: NSStatusItem?
+    private var menu: NSMenu?
+    private var clicks = MenuClickState()
+    private var visibility: AnyCancellable?
+
+    func install(target: MenuBarActions) {
         guard !RuntimeFlags.isRenderingPreview else { return }
-        visibility = app.$showMenuBarIcon.removeDuplicates().sink { [weak self] visible in
-            self?.setVisible(visible)
+        visibility = AppState.shared.$showMenuBarIcon.removeDuplicates().sink { [weak self, weak target] visible in
+            guard let target else { return }
+            self?.setVisible(visible, target: target)
         }
     }
 
-    private func setVisible(_ visible: Bool) {
+    private func setVisible(_ visible: Bool, target: MenuBarActions) {
         guard visible else {
+            menu?.cancelTrackingWithoutAnimation()
+            menu = nil
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
             return
@@ -34,41 +48,56 @@ final class MenuBarIcon: NSObject, NSMenuItemValidation {
         let icon = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         icon.button?.image = NSImage(systemSymbolName: "command", accessibilityDescription: "MacExpert")
         icon.button?.toolTip = "MacExpert"
-        icon.menu = makeMenu()
+        // 不同时设置 icon.menu，否则系统会在按钮动作之外自动弹出一次。
+        menu = Self.makeMenu(target: target)
+        icon.button?.target = self
+        icon.button?.action = #selector(toggleMenu(_:))
+        icon.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         item = icon
     }
 
-    func makeMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.addItem(withTitle: "打开面板", action: #selector(openPanel), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "保存", action: #selector(save), keyEquivalent: "").target = self
+    @objc private func toggleMenu(_ button: NSStatusBarButton) {
+        guard button === item?.button, let menu else { return }
+        let event = NSApp.currentEvent
+        let mouseDown = event?.type == .leftMouseDown || event?.type == .rightMouseDown
+        switch clicks.press(at: mouseDown ? event?.timestamp : nil) {
+        case .ignore: return
+        case .close:
+            menu.cancelTrackingWithoutAnimation()
+        case .open:
+            // 状态栏按钮会随壁纸改变明暗。每次展开时单独刷新菜单，保留按钮的自适应外观。
+            menu.appearance = NSApp.effectiveAppearance
+            button.highlight(true)
+            // popUp 在菜单项被选中、Esc 或点击外部结束跟踪后返回。
+            defer {
+                clicks.didClose(at: ProcessInfo.processInfo.systemUptime)
+                button.highlight(false)
+            }
+            let bottom = button.isFlipped ? button.bounds.maxY : button.bounds.minY
+            menu.popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: bottom), in: button)
+        }
+    }
+
+    static func makeMenu(target: MenuBarActions) -> NSMenu {
+        let menu = NSMenu(title: "MacExpert")
+        func add(_ title: String, _ symbol: String, _ action: Selector, key: String = "") {
+            let entry = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+            entry.target = target
+            entry.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        }
+        add("打开 MacExpert", "macwindow", #selector(MenuBarActions.showMainWindow(_:)), key: "0")
+        add("设置…", "gearshape", #selector(MenuBarActions.openSettings(_:)), key: ",")
+        menu.addItem(.separator())
+        add("检查更新…", "arrow.triangle.2.circlepath", #selector(MenuBarActions.checkForUpdates(_:)))
+        menu.addItem(.separator())
+        add("退出 MacExpert", "power", #selector(MenuBarActions.quitApp(_:)), key: "q")
         return menu
     }
+}
 
-    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        menuItem.action != #selector(save) || canSave
-    }
-
-    var canSave: Bool {
-        switch app.section {
-        case .feature(.keyMapping): return mapping.editorContext?.model.canSave == true
-        case .feature(.translate): return translation.hasUnsavedChanges
-        default: return false
-        }
-    }
-
-    @objc private func openPanel() {
-        MainWindowController.shared.show()
-    }
-
-    @objc func save() {
-        guard canSave, !RuntimeFlags.isRenderingPreview else { return }
-        switch app.section {
-        case .feature(.keyMapping):
-            mapping.editorContext?.save()
-        case .feature(.translate):
-            if !translation.saveDraft() { openPanel() }
-        default: break
-        }
-    }
+@objc protocol MenuBarActions: AnyObject {
+    func showMainWindow(_ sender: Any?)
+    func openSettings(_ sender: Any?)
+    func checkForUpdates(_ sender: Any?)
+    func quitApp(_ sender: Any?)
 }

@@ -105,7 +105,7 @@ struct SettingsView: View {
 
                 Divider()
 
-                SettingsRow("显示菜单栏图标", detail: "通过 ⌘ 图标打开面板或保存当前编辑。隐藏图标不影响系统监控。") {
+                SettingsRow("显示菜单栏图标", detail: "通过 ⌘ 图标快速打开 MacExpert 和设置。隐藏后仍可用聚焦搜索打开。") {
                     Toggle("显示菜单栏图标", isOn: $app.showMenuBarIcon)
                         .labelsHidden()
                         .toggleStyle(.switch)
