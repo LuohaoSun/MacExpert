@@ -19,7 +19,7 @@ struct TranslationView: View {
         }
         .onAppear {
             feature.loadKeyIfNeeded()
-            syncDrafts()
+            if !feature.hasUnsavedChanges { syncDrafts() }
         }
     }
 
@@ -359,17 +359,7 @@ struct TranslationView: View {
     }
 
     private func save() {
-        let key = feature.draftKey.isEmpty ? feature.apiKey : feature.draftKey
-        if let error = feature.saveProvider(
-            baseURL: feature.draftBaseURL,
-            model: feature.draftModel,
-            apiKey: key
-        ) {
-            feature.saveState = .failed(error.localizedDescription)
-            return
-        }
-        feature.connectionMessage = nil
-        feature.saveState = .saved
+        feature.saveDraft()
     }
 
     private func fetchModels() {

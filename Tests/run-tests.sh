@@ -56,6 +56,7 @@ SOURCES=(
   Sources/Features/Finder/FinderRequest.swift
   Sources/Features/Finder/TerminalDirectory.swift
   Sources/UI/MainWindowController.swift
+  Sources/UI/MenuBarIcon.swift
   Sources/UI/WindowActivator.swift
   Sources/UI/MonitorStatusItems.swift
   Sources/UI/Theme.swift

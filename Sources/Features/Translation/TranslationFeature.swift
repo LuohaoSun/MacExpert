@@ -141,6 +141,19 @@ final class TranslationFeature: ObservableObject {
     }
 
     @discardableResult
+    func saveDraft() -> Bool {
+        guard !RuntimeFlags.isRenderingPreview else { return false }
+        let key = draftKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        connectionMessage = nil
+        if let error = saveProvider(baseURL: draftBaseURL, model: draftModel, apiKey: key.isEmpty ? apiKey : key) {
+            saveState = .failed(error.localizedDescription)
+            return false
+        }
+        saveState = .saved
+        return true
+    }
+
+    @discardableResult
     func saveProvider(baseURL rawBase: String, model rawModel: String, apiKey rawKey: String) -> TranslationError? {
         let base = rawBase.trimmingCharacters(in: .whitespacesAndNewlines)
         let model = rawModel.trimmingCharacters(in: .whitespacesAndNewlines)

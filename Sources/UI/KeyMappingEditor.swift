@@ -307,11 +307,7 @@ struct KeyMappingEditor: View {
             }
             .keyboardShortcut(.cancelAction)
 
-            Button("保存") {
-                guard let mapping = model.buildMapping() else { return }
-                model.feature.finishEditor(context: context, mapping: mapping)
-                dismiss()
-            }
+            Button("保存", action: context.save)
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canSave)
