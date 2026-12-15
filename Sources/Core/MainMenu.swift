@@ -1,6 +1,6 @@
 import AppKit
 
-/// 纯菜单栏应用默认没有 App 菜单。主窗口打开、激活策略切到 regular 时，
+/// 后台应用默认没有 App 菜单。主窗口打开、激活策略切到 regular 时，
 /// 这套菜单会出现在屏幕左上角，提供关于、设置、编辑和窗口等标准入口。
 @MainActor
 enum MainMenu {

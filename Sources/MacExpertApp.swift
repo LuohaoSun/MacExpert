@@ -9,35 +9,23 @@ import SwiftUI
 @main
 struct MacExpertApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuBarMenu()
-        } label: {
-            MenuBarLabel()
-        }
-        .menuBarExtraStyle(.menu)
-
         Window("MacExpert", id: "main") {
             MainWindowView()
+                .handlesExternalEvents(preferring: [], allowing: [])
         }
+        // Finder 扩展的 URL 只交给 AppDelegate，不能顺便打开主窗口。
+        .handlesExternalEvents(matching: [])
         .defaultSize(width: 880, height: 720)
         .windowResizability(.contentMinSize)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
-    }
-}
-
-/// 菜单栏图标：空闲时是 ⌘，敲入中换成键盘活动图标。
-struct MenuBarLabel: View {
-    @ObservedObject private var clip = TypeClipFeature.shared
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some View {
-        Image(systemName: clip.isActive ? "keyboard.badge.ellipsis" : "command")
-            .accessibilityLabel(clip.isActive ? "MacExpert，正在敲入" : "MacExpert")
-            .help(clip.isActive ? "MacExpert：正在敲入" : "MacExpert")
-            .onAppear { MainWindowController.shared.register(openWindow) }
+        // 在场景初始化时注册，后台启动时也能响应后续的重新打开请求。
+        .onChange(of: true, initial: true) {
+            MainWindowController.shared.register(openWindow)
+        }
     }
 }
 
@@ -48,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var installedMenu: NSMenu?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // 菜单栏应用默认没有 App 菜单；先装好，主窗口打开时就能直接用。
+        // 先装好标准 App 菜单，主窗口打开时就能直接用。
         MainActor.assumeIsolated {
             MainMenu.install(target: self)
             installedMenu = NSApp.mainMenu
@@ -91,10 +79,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(options)
         }
+
+        #if MACEXPERT_DEV_HOOKS
+        if ProcessInfo.processInfo.arguments.dropFirst().contains(where: { $0.hasPrefix("--") }) { return }
+        #endif
+        if MainWindowLaunch.shouldPresent(
+            isDefault: notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool == true,
+            isHidden: NSApp.isHidden,
+            event: NSAppleEventManager.shared().currentAppleEvent
+        ) {
+            MainWindowController.shared.show()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        // SwiftUI 的 MenuBarExtra 场景可能在激活时重设主菜单；发现被换掉就装回来。
+        // SwiftUI 可能在激活时重设主菜单；发现被换掉就装回来。
         MainActor.assumeIsolated {
             if let installedMenu, NSApp.mainMenu === installedMenu { return }
             MainMenu.install(target: self)
@@ -110,11 +109,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FeatureRegistry.prepareForTermination()
     }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        FinderRequest.open(urls)
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         MainActor.assumeIsolated {
             MainWindowController.shared.show()
         }
-        return true
+        return false
     }
 
     @objc func openSettings(_ sender: Any?) {

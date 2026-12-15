@@ -47,15 +47,16 @@ if [[ "$MODE" == "release" ]]; then
   SOURCES=(${SOURCES:#Sources/Dev/*})
 fi
 
-FLAGS=(-O -swift-version 5 -target "$DEPLOY_TARGET" -sdk "$SDK" -module-name MacExpert)
+FLAGS=(-O -swift-version 5 -target "$DEPLOY_TARGET" -sdk "$SDK")
 # 把 LC_BUILD_VERSION 的 platform/minos/sdk 三个字段都写准：
 # 否则系统可能按旧版本的兼容外观渲染，SwiftUI 新控件和新窗口 chrome 都不会生效。
 FLAGS+=(-Xlinker -platform_version -Xlinker macos -Xlinker "$MIN_MACOS" -Xlinker "$SDK_VERSION")
 
 if [[ "$MODE" == "dev" ]]; then
-  FLAGS+=(-D MACEXPERT_DEV_HOOKS)
+  APP_FLAGS=(-D MACEXPERT_DEV_HOOKS)
   OUT=build
 else
+  APP_FLAGS=()
   OUT=build/release
 fi
 
@@ -64,7 +65,11 @@ mkdir -p "$OUT"
 # 应用包本身还会在签名后从 LaunchServices 注销，避免启动台出现第二个 MacExpert。
 touch build/.metadata_never_index "$OUT/.metadata_never_index"
 echo "== swiftc ($MODE, $DEPLOY_TARGET) =="
-swiftc "${FLAGS[@]}" "${SOURCES[@]}" -o "$OUT/MacExpert"
+xcrun swiftc "${FLAGS[@]}" "${APP_FLAGS[@]}" -module-name MacExpert "${SOURCES[@]}" -o "$OUT/MacExpert"
+echo "== swiftc (Finder Sync) =="
+xcrun swiftc "${FLAGS[@]}" -module-name MacExpertFinder -application-extension -parse-as-library \
+  -emit-executable -Xlinker -e -Xlinker _NSExtensionMain FinderExtension/*.swift \
+  Sources/Features/Finder/TerminalDirectory.swift -o "$OUT/MacExpertFinder"
 
 APP="$OUT/MacExpert.app"
 rm -rf "$APP"
@@ -82,6 +87,33 @@ if [[ -f Support/AppIcon.icns ]]; then
   cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 fi
 
+# 扩展与宿主共用版本、部署目标和签名，开发版使用独立的扩展标识。
+EXTENSION="$APP/Contents/PlugIns/MacExpertFinder.appex"
+EXT_PLIST="$EXTENSION/Contents/Info.plist"
+APP_ID=$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist")
+# plutil 在部分系统上会向数组插入新值，导致开发版同时声明正式版的协议。
+/usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLSchemes:0 $APP_ID.finder" "$APP/Contents/Info.plist"
+if [[ $(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes raw "$APP/Contents/Info.plist") != 1 ||
+      $(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$APP/Contents/Info.plist") != "$APP_ID.finder" ]]; then
+  echo "❌ Finder 扩展的 URL 协议必须唯一且与当前应用匹配" >&2
+  exit 1
+fi
+mkdir -p "$EXTENSION/Contents/MacOS"
+cp "$OUT/MacExpertFinder" "$EXTENSION/Contents/MacOS/MacExpertFinder"
+cp FinderExtension/Info.plist "$EXT_PLIST"
+plutil -insert CFBundleIdentifier -string "$APP_ID.finder" "$EXT_PLIST"
+plutil -insert CFBundleShortVersionString -string "$VERSION" "$EXT_PLIST"
+plutil -insert CFBundleVersion -string "$BUILD" "$EXT_PLIST"
+plutil -insert LSMinimumSystemVersion -string "$MIN_MACOS" "$EXT_PLIST"
+if [[ "$MODE" == "dev" ]]; then
+  plutil -replace CFBundleDisplayName -string 'MacExpert Dev 访达扩展' "$EXT_PLIST"
+fi
+
+sign_bundles() {
+  codesign --force --sign "$1" --entitlements FinderExtension/FinderSync.entitlements "$EXTENSION" &&
+    codesign --force --sign "$1" "$APP"
+}
+
 # 优先用本机自签证书：identity 稳定，重编后辅助功能授权不用反复点。
 # 没有证书就退回 adhoc；adhoc 的 cdhash 每次重编都会变，系统会要求重新授权。
 SIGN_IDENTITY="${MACEXPERT_SIGN_IDENTITY:-MacExpert Local Signing}"
@@ -93,13 +125,13 @@ SIGN_IDENTITY="${MACEXPERT_SIGN_IDENTITY:-MacExpert Local Signing}"
 SIGNING_IDENTITIES="$(security find-identity -p codesigning 2>/dev/null || true)"
 if grep -qF -- "\"$SIGN_IDENTITY\"" <<< "$SIGNING_IDENTITIES"; then
   echo "== codesign（自签: $SIGN_IDENTITY）=="
-  if ! codesign --force --sign "$SIGN_IDENTITY" "$APP"; then
+  if ! sign_bundles "$SIGN_IDENTITY"; then
     echo "  ⚠️ 自签签名失败，退回 adhoc。"
-    codesign --force --sign - "$APP"
+    sign_bundles -
   fi
 else
   echo "== codesign（adhoc）=="
-  codesign --force --sign - "$APP"
+  sign_bundles -
   echo "  ⚠️ 未找到代码签名证书「$SIGN_IDENTITY」，已退回 adhoc 签名。"
   echo "     adhoc 的 cdhash 每次重编都会变，系统会要求重新授权辅助功能。"
   echo "     想避免反复授权，先运行一次: ./Scripts/setup-dev-signing.sh"
@@ -114,8 +146,11 @@ if [[ -x "$LSREGISTER" ]]; then
 fi
 
 echo "== 校验 =="
-lipo -info "$OUT/MacExpert" | sed 's/^/  /'
-vtool -show-build "$OUT/MacExpert" | grep -E "minos|sdk|platform" | sed 's/^/  /'
+codesign --verify --deep --strict "$APP"
+for binary in "$OUT/MacExpert" "$OUT/MacExpertFinder"; do
+  lipo -info "$binary" | sed 's/^/  /'
+  vtool -show-build "$binary" | grep -E "minos|sdk|platform" | sed 's/^/  /'
+done
 if [[ "$MODE" == "release" ]]; then
   # dev 钩子痕迹必须从二进制里彻底消失，否则编译期开关就没生效。
   # 开关清单不再手写：从 Sources 里扫出所有 "--xxx" 字面量和分布式通知名，
@@ -136,7 +171,7 @@ if [[ "$MODE" == "release" ]]; then
 
   LEAKED=0
   # 一次性取出二进制里的字符串：避免 strings | grep -q 在 pipefail 下被 SIGPIPE 干扰。
-  BINARY_STRINGS="$(strings "$OUT/MacExpert")"
+  BINARY_STRINGS="$(strings "$OUT/MacExpert" "$OUT/MacExpertFinder")"
   for pat in "${LEAK_PATTERNS[@]}"; do
     if grep -qF -e "$pat" <<< "$BINARY_STRINGS"; then
       echo "  ❌ 发布构建里仍存在测试钩子入口: $pat"

@@ -4,10 +4,10 @@
 
 ## 当前状态
 
-- 当前版本：`1.3.0`（build `10`），发布标签 `v1.3.0`。
-- 发布资产：`MacExpert-1.3.0.dmg`，SHA-256 `8c08db766a1838c9fbaeeffc0643688645f198d46e0369ee564899c2c896209a`。
+- 当前版本：`1.4.0`（build `11`），发布标签 `v1.4.0`。
+- 发布资产：`MacExpert-1.4.0.dmg`，SHA-256 `e854033e70184783c08225b5c378b3525b5b23f38462f3ce69dd38f9312163dc`。
 - 本机安装位置：`/Applications/MacExpert.app`。
-- 单元测试：`./build.sh test`，当前 **475 项检查**。
+- 单元测试：`./build.sh test`，当前 **518 项检查**。
 - 发布包是自签、未公证的；`spctl` 拒绝是预期行为，不要为了过 Gatekeeper 去改签名流程，除非用户明确要求产品化。
 
 ## 硬约束
@@ -19,7 +19,7 @@
 - **不要记录敏感内容**：翻译 API Key、用户输入文本、剪贴板明文都不应进入日志。翻译 Key 存在 `~/Library/Application Support/MacExpert/translation.key`（目录 0700、文件 0600）；日志在 `~/Library/Logs/MacExpert.log`（0600）。诊断日志开启后会记录敲入字符明文，默认关闭。
 - **离屏预览不能产生副作用**：预览期间 `RuntimeFlags.isRenderingPreview` 为真；新增会写 `UserDefaults`、启动 tap、注册热键或发网络请求的逻辑时，必须像现有代码一样加预览保护。
 - **发布构建不能带开发入口**：`build.sh release` 会排除 `Sources/Dev/*`，并从二进制里扫描 `--xxx` 开关和 `com.slh.macexpert.drive` 通知名。新增 dev hook 时不要绕过这套检查。
-- **不要抢焦点、不要合成鼠标/滚轮做验证**。需要看界面时用 `--preview` 离屏渲染；需要重启应用时先退出旧进程，再用 `open -g` 后台启动。安装/更新后检查 `/Applications` 里是否出现同名副本。
+- **不要抢焦点、不要合成鼠标/滚轮做验证**。需要看界面时用 `--preview` 离屏渲染；需要重启应用时先退出旧进程，再用 `open -g -j` 隐藏启动。安装/更新后检查 `/Applications` 里是否出现同名副本。
 
 ## 目录结构
 
@@ -31,8 +31,9 @@
 ├── Support/
 │   ├── Info.plist               # bundle id、版本、最低系统、LSUIElement
 │   └── AppIcon.icns
+├── FinderExtension/             # 独立编译的 Finder Sync 扩展、清单和沙盒权限
 ├── Sources/
-│   ├── MacExpertApp.swift       # @main、MenuBarExtra、Window、AppDelegate、dev hooks
+│   ├── MacExpertApp.swift       # @main、Window、AppDelegate、dev hooks
 │   ├── Core/
 │   │   ├── AppState.swift       # Feature 枚举、主窗口路由、权限、全局状态
 │   │   ├── FeatureModule.swift  # FeatureModule 协议 + FeatureRegistry
@@ -72,6 +73,10 @@
 │   │   │   ├── MonitorFeature+Module.swift
 │   │   │   ├── MonitorMetrics.swift      # CPU/GPU/网络读数、每核、历史
 │   │   │   └── MonitorProcesses.swift    # CPU/网络 Top 进程采样
+│   │   ├── Finder/
+│   │   │   ├── FinderFeature.swift       # 系统扩展启用状态和设置入口
+│   │   │   ├── FinderRequest.swift       # 校验扩展来源并打开系统终端
+│   │   │   └── TerminalDirectory.swift   # 扩展和宿主共用的目录校验及请求编解码
 │   │   └── Translation/
 │   │       ├── TranslationFeature.swift       # 面板状态、请求生命周期
 │   │       ├── TranslationFeature+Module.swift
@@ -86,10 +91,10 @@
 │   │   ├── MainWindowController.swift # 主窗口入口
 │   │   ├── NativeSidebarSplit.swift   # NSSplitViewController 原生侧栏
 │   │   ├── WindowActivator.swift      # 窗口出现时切 .regular，关闭后回 .accessory
-│   │   ├── MenuBarMenu.swift          # 菜单栏原生菜单
 │   │   ├── MonitorStatusItems.swift   # 两个双行 NSStatusItem
 │   │   ├── MonitorPopover.swift       # 处理器/网络详情弹窗
 │   │   ├── MonitorView.swift          # 系统监控设置页（不含实时数据）
+│   │   ├── FinderView.swift           # Finder 增强设置页
 │   │   ├── PageComponents.swift       # 功能页共用卡片/分区
 │   │   ├── Theme.swift                # 设计令牌、卡片、键帽、徽章
 │   │   ├── TypeClipView.swift
@@ -116,18 +121,20 @@
     ├── RELEASE_NOTES-1.2.1.md
     ├── RELEASE_NOTES-1.2.2.md
     ├── RELEASE_NOTES-1.3.0.md
+    ├── RELEASE_NOTES-1.4.0.md
     ├── key-mapping-product-spec.md
     └── images/              # README 产品截图
 ```
 
 ## 架构
 
-- `Feature` 枚举定义五个功能页；`FeatureRegistry.modules` 是唯一模块清单。新增功能：
+- `Feature` 枚举定义六个功能页；`FeatureRegistry.modules` 是唯一模块清单。新增功能：
   1. 在 `Feature` 加 case 和标题/图标；
   2. 实现 `FeatureModule`（状态、热键、生命周期）；
   3. 注册到 `FeatureRegistry.modules`；
   4. 在 `MainWindowView` 的 `detailContent` 里接上视图。
-  菜单栏、可用性徽章、激活通知和状态行会跟着注册表走。
+  可用性徽章、激活通知和状态行会跟着注册表走。
+- 主窗口场景在初始化时注册 `openWindow`。普通启动与重新打开应用时展示主窗口，登录自启、隐藏启动和扩展 URL 请求保持后台运行。仅系统监控使用菜单栏状态项。
 - `AppState` 管主窗口当前 section、权限、侧栏可见性和开机自启；主窗口是 SwiftUI `Window` scene，侧栏是原生 `NSSplitViewController`，不要手写 AppKit 窗口 chrome。
 - 功能自己的状态放在各自的 `*Feature`（`ObservableObject`）里。不要把一个功能的网络请求、事件 tap 或热键直接塞进 `MainWindowView`。
 - 主窗口打开时 `WindowActivation` 把 app 切成 `.regular` 并显示 Dock/App 菜单；窗口关闭后恢复 `.accessory`。预览时通过 `RuntimeFlags.suppressWindowActivation` 跳过激活。
@@ -179,6 +186,12 @@
 - `NetworkProcessSampler` 只在网络详情打开时创建 manager，关闭即销毁；框架或符号缺失时显示“当前系统无法读取进程流量”，不要影响其他监控功能。
 - 不申请辅助功能权限；菜单栏空间不足时系统可能隐藏图标，这属于系统行为。
 
+### Finder 增强
+
+- 扩展只处理单个文件夹和窗口空白处，分别使用 `selectedItemURLs()` 和 `targetedURL()`。仅登记卷根目录，不扫描文件树。
+- 沙盒扩展向自己的宿主投递 URL。主程序核对系统提供的发送方审计标记、内嵌扩展路径和目录属性，仅将目录 URL 交给系统终端。路径不写日志，不拼接命令。
+- `build.sh` 独立编译 `FinderExtension` 和共用的 `TerminalDirectory.swift`，扩展标识和 URL scheme 均为宿主标识加 `.finder`。先签扩展，再签主程序。
+
 ### 热键翻译
 
 - `⌥Space` 呼出面板；短文本/单词走向词典，长文本走翻译。分类逻辑在 `TranslationClassifier`。
@@ -201,7 +214,7 @@
 - `build.sh` 会用 `find Sources -name '*.swift'` 收集源码；新增源文件不需要改工程文件，但必须能通过当前 Swift 5 编译。
 - 开发构建的额外入口：`--preview <dir>`（离屏渲染各页 PNG）、`--selfcheck`、`--notify-drive`、`--open-window`、`--show-monitor-popover`、`--show-monitor-popover-network`。
 - `--show-monitor-popover*` 会直接展示真实 `NSPopover`（不合成鼠标事件）；弹窗跟随 status item 所在屏幕，可能落在副屏。
-- `--preview` 是截取 UI 的首选方式：不激活 app、不抢焦点、不读真实 Key。主窗口按 880×720 渲染，翻译面板 600×480；处理器详情 340×540，网络详情 340×430，输出文件是 `18-monitor-*`。
+- `--preview` 是截取 UI 的首选方式：不激活 app、不抢焦点、不读真实 Key。主窗口按 880×720 渲染，翻译面板 600×480；处理器详情 340×540，网络详情 340×430，输出文件是 `19-monitor-*`。
 - 侧栏选中行的底色是 `NSVisualEffectView(material: .selection)`，离屏 `cacheDisplay` 拿不到窗口服务器的混合结果，会画成不透明黑色并盖住文字；`PreviewRenderer.neutralizeSelectionMaterials` 会在截屏前把它换成同尺寸胶囊，别删掉这段。
 - `Tests/smoke.sh` 会占用剪贴板和焦点，只在确实需要验证端到端敲入时运行；不要为了“确认一下”反复跑。
 - 改 UI 后如需更新 README 截图，用 `--preview build/preview-readme` 渲染，挑四张实际页面图覆盖 `Docs/images/`，不要在 README 里放示意图。
@@ -218,7 +231,7 @@
 8. 在合并提交上打 annotated tag `v<版本>`，推送 tag。
 9. `gh release create v<版本> build/release/MacExpert-<版本>.dmg --title "MacExpert <版本>" --notes-file Docs/RELEASE_NOTES-<版本>.md --latest`。
 10. 验证：挂载 DMG 检查版本/架构/签名；下载 release 资产核对 SHA-256。
-11. 安装到 `/Applications` 时先退出旧进程，再替换并 `open -g`，避免抢焦点。
+11. 安装到 `/Applications` 时先退出旧进程，再替换并 `open -g -j`，避免抢焦点。
 
 不要覆盖已发布版本的同名 tag/资产。docs-only 改动不需要发新版本。
 
@@ -234,5 +247,5 @@
 
 - 产品说明：`README.md`
 - 键映射详细规格：`Docs/key-mapping-product-spec.md`
-- 当前版本发布说明：`Docs/RELEASE_NOTES-1.3.0.md`
+- 当前版本发布说明：`Docs/RELEASE_NOTES-1.4.0.md`
 - 签名脚本：`Scripts/setup-dev-signing.sh`

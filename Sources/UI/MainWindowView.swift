@@ -89,6 +89,8 @@ struct MainWindowView: View {
             TranslationView()
         case .feature(.monitor):
             MonitorView()
+        case .feature(.finder):
+            FinderView()
         case .settings:
             SettingsView()
         }
