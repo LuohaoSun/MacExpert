@@ -31,10 +31,10 @@ struct MacExpertApp: App {
 
 // MARK: - App 生命周期
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, MenuBarActions {
 
     private var installedMenu: NSMenu?
-    private var menuBarIcon: MenuBarIcon?
+    @MainActor private lazy var menuBarIcon = MenuBarIcon()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 先装好标准 App 菜单，主窗口打开时就能直接用。
@@ -60,8 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         FeatureRegistry.installAll()
         MainActor.assumeIsolated {
             TranslationPanelController.install()
-            menuBarIcon = MenuBarIcon()
-            menuBarIcon?.install()
+            menuBarIcon.install(target: self)
         }
 
         #if MACEXPERT_DEV_HOOKS
@@ -125,6 +124,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc func openSettings(_ sender: Any?) {
         MainActor.assumeIsolated {
+            // 编辑映射时切换页面会销毁弹窗，先让用户完成当前编辑。
+            guard KeyMappingFeature.shared.editorContext == nil else {
+                MainWindowController.shared.show()
+                return
+            }
             AppState.shared.openSettings()
             MainWindowController.shared.show()
         }
@@ -140,6 +144,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MainActor.assumeIsolated {
             UpdateChecker.shared.checkInteractively()
         }
+    }
+
+    @objc func quitApp(_ sender: Any?) {
+        NSApp.terminate(sender)
     }
 
     #if MACEXPERT_DEV_HOOKS

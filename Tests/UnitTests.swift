@@ -204,8 +204,28 @@ private func testFeatureRegistry() {
 
 // MARK: - 菜单栏图标
 
+private final class MenuActionRecorder: NSObject, MenuBarActions {
+    var actions: [String] = []
+    func showMainWindow(_ sender: Any?) { actions.append("open") }
+    func openSettings(_ sender: Any?) { actions.append("settings") }
+    func checkForUpdates(_ sender: Any?) { actions.append("update") }
+    func quitApp(_ sender: Any?) { actions.append("quit") }
+}
+
 @MainActor
 private func testMenuBarIcon() {
+    var clicks = MenuClickState()
+    checkEqual(clicks.press(at: 10), .open, "首次按下打开菜单")
+    checkEqual(clicks.press(at: 11), .close, "跟踪期间再次按下只关闭")
+    clicks.didClose(at: 11.01)
+    checkEqual(clicks.press(at: 11), .ignore, "关闭事件被重新投递时不重开菜单")
+    checkEqual(clicks.press(at: 11.011), .open, "第三次点击立即生效")
+    clicks.didClose(at: 12)
+    checkEqual(clicks.press(at: 12), .ignore, "系统先收起菜单再转发按下事件时保持关闭")
+    checkEqual(clicks.press(at: 12.001), .open, "点击外部关闭后可立即重开")
+    clicks.didClose(at: 13)
+    checkEqual(clicks.press(at: nil), .open, "Esc 关闭后仍能通过辅助功能打开")
+
     let suite = "MacExpert.Menu.\(UUID())"
     let defaults = UserDefaults(suiteName: suite)!
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
@@ -226,42 +246,30 @@ private func testMenuBarIcon() {
     app.showMenuBarIcon = true
     check(AppState(defaults: defaults).showMenuBarIcon, "重新显示后记住选择")
 
-    let store = KeyMappingStore(defaults: defaults)
-    store.setEnabled(false) // 测试期间不启动鼠标监听
-    let mapping = KeyMappingFeature(store: store)
+    let target = MenuActionRecorder()
+    let menu = MenuBarIcon.makeMenu(target: target)
+    let commands = menu.items.filter { !$0.isSeparatorItem }
+    checkEqual(commands.map(\.title), ["打开 MacExpert", "设置…", "检查更新…", "退出 MacExpert"], "菜单只有四个常用操作")
+    checkEqual(menu.items.indices.filter { menu.items[$0].isSeparatorItem }, [2, 4], "窗口操作、更新与退出分组")
+    checkEqual(commands.map(\.keyEquivalent), ["0", ",", "", "q"], "菜单快捷键与主窗口一致")
+    check(commands.allSatisfy { $0.target === target && $0.image != nil && $0.isEnabled }, "菜单项绑定动作并显示图标")
+    for item in commands {
+        if let action = item.action { _ = target.perform(action, with: item) }
+    }
+    checkEqual(target.actions, ["open", "settings", "update", "quit"], "菜单区分打开、设置、检查更新和退出")
+
     let translation = TranslationFeature(store: TranslationStore(defaults: defaults), secrets: secrets)
-    let icon = MenuBarIcon(app: app, mapping: mapping, translation: translation)
-    let menu = icon.makeMenu()
-    checkEqual(menu.items.map(\.title), ["打开面板", "保存"], "菜单仅有两个操作")
-    check(menu.items.allSatisfy { $0.target === icon && $0.action != nil }, "菜单项绑定到图标控制器")
-    app.section = .settings
-    check(icon.validateMenuItem(menu.items[0]), "打开面板始终可用")
-    check(!icon.validateMenuItem(menu.items[1]), "普通设置自动保存，菜单保存置灰")
-    app.section = .feature(.translate)
     translation.loadKeyIfNeeded()
-    check(!icon.canSave, "没有翻译草稿时不可保存")
+    check(!translation.hasUnsavedChanges, "初始配置无未保存更改")
     translation.draftModel = "test-model"
     translation.draftKey = "test-only"
-    check(icon.canSave, "修改翻译配置后可保存")
-    app.section = .feature(.keyMapping)
-    mapping.openEditor()
-    check(!icon.canSave, "空映射不可保存")
-    mapping.editorContext?.model.setCombo(KeyCombo(keyCode: UInt16(kVK_ANSI_C), keyLabel: "C", modifiers: [.command]))
-    check(icon.canSave, "有效的映射可以保存")
-    mapping.editorContext?.model.isRecordingShortcut = true
-    check(!icon.canSave, "录制期间不能提交旧组合")
-    mapping.editorContext?.model.isRecordingShortcut = false
-    icon.save()
-    checkEqual(store.loadMappings().count, 1, "保存映射并持久化")
-    check(mapping.editorContext == nil && !icon.canSave, "保存成功后关闭编辑器")
-    check(translation.hasUnsavedChanges && secrets.load().isEmpty, "保存映射不会提交翻译配置")
-    app.section = .feature(.translate)
-    icon.save()
-    checkEqual(translation.saveState, .saved, "菜单保存后更新页面反馈")
-    check(!icon.canSave && translation.model == "test-model", "保存后配置生效且保存置灰")
+    check(translation.hasUnsavedChanges && secrets.load().isEmpty, "编辑翻译配置不自动提交密钥")
+    translation.saveDraft()
+    checkEqual(translation.saveState, .saved, "页面保存后更新反馈")
+    check(!translation.hasUnsavedChanges && translation.model == "test-model", "保存后翻译配置生效")
     translation.draftKey = "   "
     translation.draftModel = "model-2"
-    icon.save()
+    translation.saveDraft()
     check(secrets.load() == "test-only", "空白密钥不会覆盖已有密钥")
     translation.draftModel = ""
     check(!translation.saveDraft() && translation.hasUnsavedChanges, "无效草稿保留待修正")

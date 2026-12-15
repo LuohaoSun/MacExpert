@@ -7,13 +7,6 @@ import Foundation
 struct KeyMappingEditorContext: Identifiable {
     let id: UUID
     let model: KeyMappingEditorModel
-
-    func save() {
-        guard !RuntimeFlags.isRenderingPreview, model.feature.editorContext?.model === model,
-              model.canSave, let mapping = model.buildMapping() else { return }
-        model.cancel()
-        model.feature.finishEditor(context: self, mapping: mapping)
-    }
 }
 
 // MARK: - 编辑状态

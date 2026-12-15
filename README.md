@@ -2,7 +2,7 @@
 
 一组 macOS 效率工具。关掉主窗口后继续在后台运行，不占 Dock。
 
-当前版本 **1.4.1** · [下载](https://github.com/LuohaoSun/MacExpert/releases/latest) · [发布说明](Docs/RELEASE_NOTES-1.4.1.md)
+当前版本 **1.4.2** · [下载](https://github.com/LuohaoSun/MacExpert/releases/latest) · [发布说明](Docs/RELEASE_NOTES-1.4.2.md)
 
 ## 剪贴板敲入
 
@@ -62,7 +62,7 @@ macOS 15 或更高版本，Apple 芯片。
 
 ## 菜单栏图标
 
-点菜单栏的 ⌘ 图标可选择「打开面板」或「保存」。前者打开主窗口，后者保存当前编辑的鼠标映射或翻译服务配置。普通设置自动保存，无需手动提交时「保存」会置灰。
+点击菜单栏的 ⌘ 图标展开菜单，再点一次即可收起。菜单里可以打开 MacExpert 主窗口、进入设置、检查更新或退出应用。鼠标映射和翻译服务配置在各自的编辑页保存。
 
 在「设置 → 通用」中可关闭「显示菜单栏图标」。这个选项默认开启，重启后保留，不影响网速和 CPU/GPU 监控项。
 

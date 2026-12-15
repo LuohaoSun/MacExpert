@@ -4,10 +4,10 @@
 
 ## 当前状态
 
-- 当前版本：`1.4.1`（build `12`），发布标签 `v1.4.1`。
-- 发布资产：`MacExpert-1.4.1.dmg`，SHA-256 `9fa9e198c036f6777d17597d5d15b429b47ce8e4863d576ddbd7d3700c83bd98`。
+- 当前版本：`1.4.2`（build `13`），发布标签 `v1.4.2`。
+- 发布资产：`MacExpert-1.4.2.dmg`，SHA-256 `7d23dabe55c27c8cb3ecbcf4e4c5371e548cc71de034fb4d31be5895f6ba615b`。
 - 本机安装位置：`/Applications/MacExpert.app`。
-- 单元测试：`./build.sh test`，当前 **539 项检查**。
+- 单元测试：`./build.sh test`，当前 **541 项检查**。
 - 发布包是自签、未公证的；`spctl` 拒绝是预期行为，不要为了过 Gatekeeper 去改签名流程，除非用户明确要求产品化。
 
 ## 硬约束
@@ -91,7 +91,7 @@
 │   │   ├── MainWindowController.swift # 主窗口入口
 │   │   ├── NativeSidebarSplit.swift   # NSSplitViewController 原生侧栏
 │   │   ├── WindowActivator.swift      # 窗口出现时切 .regular，关闭后回 .accessory
-│   │   ├── MenuBarIcon.swift          # 可选的 ⌘ 图标，只有「打开面板」与「保存」
+│   │   ├── MenuBarIcon.swift          # 可选的 ⌘ 图标和应用快捷菜单
 │   │   ├── MonitorStatusItems.swift   # 两个双行 NSStatusItem
 │   │   ├── MonitorPopover.swift       # 处理器/网络详情弹窗
 │   │   ├── MonitorView.swift          # 系统监控设置页（不含实时数据）
@@ -124,6 +124,7 @@
     ├── RELEASE_NOTES-1.3.0.md
     ├── RELEASE_NOTES-1.4.0.md
     ├── RELEASE_NOTES-1.4.1.md
+    ├── RELEASE_NOTES-1.4.2.md
     ├── key-mapping-product-spec.md
     └── images/              # README 产品截图
 ```
@@ -137,7 +138,7 @@
   4. 在 `MainWindowView` 的 `detailContent` 里接上视图。
   可用性徽章、激活通知和状态行会跟着注册表走。
 - 主窗口场景在初始化时注册 `openWindow`。普通启动与重新打开应用时展示主窗口，登录自启、隐藏启动和扩展 URL 请求保持后台运行。
-- `AppState.showMenuBarIcon` 默认开启，仅控制 ⌘ 图标，与监控项独立。菜单只保留「打开面板」「保存」，后者复用当前页鼠标映射编辑器或翻译配置的保存逻辑。
+- `AppState.showMenuBarIcon` 默认开启，仅控制 ⌘ 图标，与监控项独立。菜单提供「打开 MacExpert」「设置…」「检查更新…」「退出 MacExpert」。功能开关和保存按钮留在各自页面。
 - `AppState` 管主窗口当前 section、权限、侧栏可见性和开机自启；主窗口是 SwiftUI `Window` scene，侧栏是原生 `NSSplitViewController`，不要手写 AppKit 窗口 chrome。
 - 功能自己的状态放在各自的 `*Feature`（`ObservableObject`）里。不要把一个功能的网络请求、事件 tap 或热键直接塞进 `MainWindowView`。
 - 主窗口打开时 `WindowActivation` 把 app 切成 `.regular` 并显示 Dock/App 菜单；窗口关闭后恢复 `.accessory`。预览时通过 `RuntimeFlags.suppressWindowActivation` 跳过激活。
@@ -250,5 +251,5 @@
 
 - 产品说明：`README.md`
 - 键映射详细规格：`Docs/key-mapping-product-spec.md`
-- 当前版本发布说明：`Docs/RELEASE_NOTES-1.4.1.md`
+- 当前版本发布说明：`Docs/RELEASE_NOTES-1.4.2.md`
 - 签名脚本：`Scripts/setup-dev-signing.sh`
