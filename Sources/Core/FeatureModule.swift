@@ -32,6 +32,7 @@ enum FeatureRegistry {
         SmoothScrollFeature.shared,
         TranslationFeature.shared,
         MonitorFeature.shared,
+        FinderFeature.shared,
     ]
 
     static func module(for feature: Feature) -> FeatureModule? {

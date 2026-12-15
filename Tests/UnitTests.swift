@@ -1,5 +1,6 @@
 import AppKit
 import Carbon
+import FinderSync
 import Foundation
 
 // MacExpert 的纯逻辑单元测试。
@@ -134,7 +135,7 @@ private func testDerivedParameters() {
 private func testFeatureRegistry() {
     checkEqual(
         Feature.allCases,
-        [.typeClip, .keyMapping, .smoothScroll, .translate, .monitor],
+        [.typeClip, .keyMapping, .smoothScroll, .translate, .monitor, .finder],
         "Feature.allCases 顺序与内容"
     )
 
@@ -143,6 +144,7 @@ private func testFeatureRegistry() {
     check(Feature.smoothScroll.isAvailable, "平滑滚动已注册模块，应可用")
     check(Feature.translate.isAvailable, "热键翻译已注册模块，应可用")
     check(Feature.monitor.isAvailable, "系统监控已注册模块，应可用")
+    check(Feature.finder.isAvailable, "Finder 增强已注册模块，应可用")
 
     for feature in Feature.allCases {
         check(!feature.title.isEmpty, "\(feature.rawValue) 的标题不应为空")
@@ -186,6 +188,11 @@ private func testFeatureRegistry() {
     check(monitor.isAvailable, "系统监控的 MainSection 应可用")
     checkEqual(monitor.id, "monitor", "系统监控 MainSection id")
 
+    let finder = MainSection.feature(.finder)
+    checkEqual(finder.id, "finder", "Finder 增强 MainSection id")
+    checkEqual(finder.title, "Finder 增强", "Finder 增强标题")
+    check(finder.badge == nil, "Finder 增强已注册，不应显示「规划中」")
+
     let settings = MainSection.settings
     checkEqual(settings.id, "settings", "设置页 id")
     checkEqual(settings.title, "设置", "设置页标题")
@@ -193,6 +200,94 @@ private func testFeatureRegistry() {
     check(settings.isAvailable, "设置页始终可用")
     check(settings.badge == nil, "设置页没有徽章")
     checkEqual(settings.feature, nil, "设置页不属于任何 feature")
+}
+
+// MARK: - 主窗口启动策略
+
+private func testMainWindowLaunch() {
+    func event(_ id: AEEventID = AEEventID(kAEOpenApplication)) -> NSAppleEventDescriptor {
+        NSAppleEventDescriptor(eventClass: AEEventClass(kCoreEventClass), eventID: id,
+                               targetDescriptor: nil, returnID: AEReturnID(kAutoGenerateReturnID),
+                               transactionID: AETransactionID(kAnyTransactionID))
+    }
+    func shows(_ event: NSAppleEventDescriptor?, isDefault: Bool = true, hidden: Bool = false) -> Bool {
+        MainWindowLaunch.shouldPresent(isDefault: isDefault, isHidden: hidden, event: event)
+    }
+    check(shows(event()), "正常打开应用应展示主窗口")
+    check(shows(nil), "默认启动即使没有 Apple Event 也有主窗口入口")
+    check(!shows(event(), hidden: true), "隐藏启动不弹出主窗口")
+    check(!shows(nil, isDefault: false), "扩展 URL 唤醒不弹出主窗口")
+    check(!shows(event(AEEventID(kAEOpenDocuments))), "打开文档事件不弹出主窗口")
+    for source in [keyAELaunchedAsLogInItem, keyAELaunchedAsServiceItem] {
+        let launch = event()
+        launch.setParam(NSAppleEventDescriptor(enumCode: OSType(source)), forKeyword: AEKeyword(keyAEPropData))
+        check(!shows(launch), "登录项或后台服务启动不弹出主窗口")
+        let flagged = event()
+        flagged.setParam(NSAppleEventDescriptor(boolean: true), forKeyword: AEKeyword(source))
+        check(!shows(flagged), "带登录或服务标记的启动保持静默")
+    }
+}
+
+// MARK: - Finder 右键菜单
+
+private func testTerminalDirectory() {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appendingPathComponent("MacExpert-Finder-\(UUID())", isDirectory: true)
+    let folder = root.appendingPathComponent("中文 项目 'quote' & $HOME #100%", isDirectory: true)
+    let file = root.appendingPathComponent("script.command", isDirectory: false)
+    let package = root.appendingPathComponent("Sample.app", isDirectory: true)
+    do {
+        try manager.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: root) }
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        try manager.createDirectory(at: package, withIntermediateDirectories: false)
+        try Data().write(to: file)
+
+        func items(_ selected: [URL]?) -> URL? {
+            TerminalDirectory.resolve(for: .contextualMenuForItems, selected: selected, target: root)
+        }
+        func background(_ target: URL?) -> URL? {
+            TerminalDirectory.resolve(for: .contextualMenuForContainer, selected: [folder], target: target)
+        }
+        checkEqual(items([folder]), folder, "右键文件夹保留中文、空格和特殊字符")
+        checkEqual(background(root), root, "右键空白处忽略其他选中项")
+        let extensionID = "com.slh.macexpert.dev.finder"
+        guard let request = TerminalDirectory.request(for: folder, extensionID: extensionID) else {
+            check(false, "无法构造目录请求")
+            return
+        }
+        func decode(_ url: URL) -> URL? { TerminalDirectory.fromRequest(url, extensionID: extensionID) }
+        checkEqual(decode(request), folder, "应用间传递的路径原样还原")
+        checkEqual(FinderRequest.directory(for: [request], event: nil), nil, "拒绝无发起方的目录请求")
+        checkEqual(TerminalDirectory.fromRequest(request, extensionID: "com.slh.macexpert.finder"), nil,
+                   "开发版与发布版的请求隔离")
+        let invalidRequests = ["other?folder=/", "terminal?folder=relative", "terminal?folder=/%00",
+                               "terminal?folder=/&folder=/", "terminal?file=/", "terminal?folder=/#a"]
+        for suffix in invalidRequests {
+            checkEqual(decode(URL(string: "\(extensionID)://\(suffix)")!), nil, "拒绝格式错误的请求 \(suffix)")
+        }
+        checkEqual(background(URL(fileURLWithPath: "/"))?.path, "/", "允许卷根目录")
+        checkEqual(items([file]), nil, "不向终端传入普通文件或脚本")
+        checkEqual(items([package]), nil, "应用包不作为普通文件夹打开")
+        checkEqual(items([root, folder]), nil, "多选不显示菜单")
+        checkEqual(items(nil), nil, "选中项缺失时不回退到父目录")
+        checkEqual(items([]), nil, "空选区不回退到父目录")
+        checkEqual(background(nil), nil, "没有当前目录时不回退到选中项")
+        checkEqual(background(file), nil, "空白处目标必须是目录")
+        checkEqual(background(URL(string: "https://example.com/")), nil, "拒绝非文件 URL")
+        checkEqual(background(URL(string: "file://example.com/")), nil, "拒绝带远程主机的文件 URL")
+        for kind in [FIMenuKind.toolbarItemMenu, .contextualMenuForSidebar] {
+            checkEqual(TerminalDirectory.resolve(for: kind, selected: [folder], target: root), nil,
+                       "工具栏和侧边栏不添加菜单")
+        }
+        try manager.removeItem(at: folder)
+        checkEqual(items([folder]), nil, "已删除的目录不可打开")
+        try Data().write(to: URL(fileURLWithPath: folder.path, isDirectory: false))
+        checkEqual(items([folder]), nil, "目录被替换成文件后重新校验")
+        checkEqual(decode(request), nil, "主应用拒绝已被替换成文件的目录")
+    } catch {
+        check(false, "Finder 临时目录测试失败 \(error)")
+    }
 }
 
 // MARK: - HotkeyFailure / HotkeyCenter 纯描述逻辑
@@ -1575,6 +1670,8 @@ struct UnitTests {
         testClean()
         testDerivedParameters()
         testFeatureRegistry()
+        testMainWindowLaunch()
+        testTerminalDirectory()
         testHotkeyDescriptions()
         testKeyMapping()
         testSmoothScrollClassification()

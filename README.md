@@ -1,8 +1,8 @@
 # MacExpert
 
-常驻 macOS 菜单栏的一组小工具。五件日常小事，一个窗口，不占 Dock。
+一组 macOS 效率工具。关掉主窗口后继续在后台运行，不占 Dock。
 
-当前版本 **1.3.0** · [下载](https://github.com/LuohaoSun/MacExpert/releases/latest) · [发布说明](Docs/RELEASE_NOTES-1.3.0.md)
+当前版本 **1.4.0** · [下载](https://github.com/LuohaoSun/MacExpert/releases/latest) · [发布说明](Docs/RELEASE_NOTES-1.4.0.md)
 
 ## 剪贴板敲入
 
@@ -44,11 +44,21 @@
 
 点开可见 60 次采样曲线与占用最高的进程。80% 变黄，100% 变红；采样间隔 1、2、5 秒。只读系统计数器，不需要额外权限。
 
+## Finder 增强
+
+在 Finder 中右键单个文件夹，选择「在终端中打开此路径」，系统终端就会进入该文件夹。右键窗口空白处可打开当前目录。右键普通文件、应用包或多个项目时不显示这个菜单项。
+
+<img src="Docs/images/finder.png" width="860" alt="Finder 增强的启用方式与右键菜单说明">
+
+首次使用时，打开 MacExpert 的「Finder 增强」页，点「打开系统设置」，在「通用」→「登录项与扩展」中开启 MacExpert 的访达扩展。返回后可点「重新检查」确认状态。
+
 ## 安装
 
 macOS 15 或更高版本，Apple 芯片。
 
-从 [Releases](https://github.com/LuohaoSun/MacExpert/releases/latest) 下载 DMG，把 `MacExpert.app` 拖进「应用程序」。当前包未公证，首次打开请右键 →「打开」，再到「隐私与安全性 → 辅助功能」里勾选 MacExpert。
+从 [Releases](https://github.com/LuohaoSun/MacExpert/releases/latest) 下载 DMG，把 `MacExpert.app` 拖进「应用程序」。升级前请先退出旧版。首次打开时，若系统拦截，请确认下载来源，再到「系统设置 → 隐私与安全性」点「仍要打开」。剪贴板敲入、鼠标按键映射和平滑滚动需要在「辅助功能」中允许 MacExpert。
+
+从「应用程序」或聚焦搜索打开 MacExpert 即可进入主窗口。各项开关在对应的功能页中，菜单栏只保留按需开启的系统监控。要完全退出，请在主窗口按 `⌘Q`。
 
 ## 说明
 

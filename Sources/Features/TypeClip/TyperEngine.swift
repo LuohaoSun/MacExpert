@@ -337,7 +337,7 @@ final class TyperEngine {
                     body += trace.joined(separator: " ") + "\n-- 事件时刻(秒) --\n"
                         + result.timeline.joined(separator: "\n")
                 } else {
-                    body += "(逐字符追踪未开启; 要确认每个字符走了键码还是 Unicode 注入, 在菜单栏「高级参数」里打开「诊断日志」后复现)\n"
+                    body += "(逐字符追踪未开启。如需确认每个字符使用键码还是 Unicode 注入，请在「剪贴板敲入」里打开「诊断日志」后复现。)\n"
                 }
             } else {
                 body += "结果: 运行中…\n"

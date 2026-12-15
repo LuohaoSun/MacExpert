@@ -13,6 +13,7 @@ enum Feature: String, CaseIterable, Identifiable, Hashable {
     case smoothScroll
     case translate
     case monitor
+    case finder
 
     var id: String { rawValue }
 
@@ -24,6 +25,7 @@ enum Feature: String, CaseIterable, Identifiable, Hashable {
         case .smoothScroll: return "平滑滚动"
         case .translate: return "热键翻译"
         case .monitor: return "系统监控"
+        case .finder: return "Finder 增强"
         }
     }
 
@@ -34,6 +36,7 @@ enum Feature: String, CaseIterable, Identifiable, Hashable {
         case .smoothScroll: return "鼠标滚轮 · 平滑与反向"
         case .translate: return "⌥Space 呼出 · AI 翻译与词典"
         case .monitor: return "菜单栏网速 · CPU / GPU"
+        case .finder: return "右键菜单 · 在终端中打开此路径"
         }
     }
 
@@ -44,6 +47,7 @@ enum Feature: String, CaseIterable, Identifiable, Hashable {
         case .smoothScroll: return "scroll"
         case .translate: return "character.bubble"
         case .monitor: return "speedometer"
+        case .finder: return "folder"
         }
     }
 
@@ -115,9 +119,11 @@ final class AppState: ObservableObject {
 
     let typeClip = TypeClipFeature.shared
 
-    /// 主窗口当前页。菜单栏面板不参与这个路由，只负责快速敲入。
+    /// 主窗口当前页。
     @Published var section: MainSection {
-        didSet { defaults.set(section.id, forKey: "mainSection") }
+        didSet {
+            if !RuntimeFlags.isRenderingPreview { defaults.set(section.id, forKey: "mainSection") }
+        }
     }
 
     @Published var sidebarVisible: Bool {

@@ -90,7 +90,7 @@ struct SettingsView: View {
                 Text("通用")
                     .font(.headline)
 
-                SettingsRow("开机自动启动", detail: "登录系统后自动在菜单栏运行") {
+                SettingsRow("开机自动启动", detail: "登录系统后自动在后台运行") {
                     Toggle("", isOn: loginBinding)
                         .labelsHidden()
                         .toggleStyle(.switch)
@@ -140,7 +140,7 @@ struct SettingsView: View {
                     Text("版本 \(app.version) · 原生 macOS 效率工具箱")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text("打开主窗口时显示 Dock 图标与应用菜单；关闭窗口后自动回到菜单栏静默运行。")
+                    Text("关窗后继续在后台运行。从聚焦搜索或「应用程序」重新打开 MacExpert，按 ⌘Q 退出。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// 开发预览：把菜单栏面板和主窗口各页渲染成 PNG。
+/// 开发预览：把监控弹窗、翻译面板和主窗口各页渲染成 PNG。
 /// 只在 dev 构建中存在，release 构建里整块编掉。
 @MainActor
 enum PreviewRenderer {

@@ -52,6 +52,9 @@ SOURCES=(
   Sources/Features/Monitor/MonitorProcesses.swift
   Sources/Features/Monitor/MonitorFeature.swift
   Sources/Features/Monitor/MonitorFeature+Module.swift
+  Sources/Features/Finder/FinderFeature.swift
+  Sources/Features/Finder/FinderRequest.swift
+  Sources/Features/Finder/TerminalDirectory.swift
   Sources/UI/MainWindowController.swift
   Sources/UI/WindowActivator.swift
   Sources/UI/MonitorStatusItems.swift
@@ -66,7 +69,7 @@ done
 
 mkdir -p build/tests
 echo "== 编译单元测试 ($TARGET) =="
-swiftc -Onone -swift-version 5 -target "$TARGET" -sdk "$SDK" \
+xcrun swiftc -Onone -swift-version 5 -target "$TARGET" -sdk "$SDK" \
   -Xlinker -platform_version -Xlinker macos -Xlinker 15.0 -Xlinker "$SDK_VERSION" \
   "${SOURCES[@]}" -o "$OUT"
 
