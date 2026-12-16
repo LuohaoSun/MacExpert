@@ -53,6 +53,7 @@ SOURCES=(
   Sources/Features/Monitor/MonitorFeature.swift
   Sources/Features/Monitor/MonitorFeature+Module.swift
   Sources/Features/Finder/FinderFeature.swift
+  Sources/Features/CommandLine/CommandLineFeature.swift
   Sources/Features/Finder/FinderRequest.swift
   Sources/Features/Finder/TerminalDirectory.swift
   Sources/UI/MainWindowController.swift

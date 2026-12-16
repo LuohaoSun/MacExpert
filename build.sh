@@ -13,7 +13,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if [[ "${1:-}" == "test" ]]; then
-  exec ./Tests/run-tests.sh
+  ./Tests/run-tests.sh
+  exec ./CLI/test.sh
 fi
 
 MODE="${1:-dev}"
@@ -76,6 +77,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$OUT/MacExpert" "$APP/Contents/MacOS/MacExpert"
 cp Support/Info.plist "$APP/Contents/Info.plist"
+echo "== swiftc (copy) =="
+mkdir -p "$APP/Contents/Helpers" "$APP/Contents/Resources/zsh"
+COPY_TOOL="$APP/Contents/Helpers/copy"
+xcrun swiftc "${FLAGS[@]}" -module-name MacExpertCopy -parse-as-library CLI/*.swift -o "$COPY_TOOL"
+cp CLI/_copy "$APP/Contents/Resources/zsh/_copy"
 if [[ "$MODE" == "dev" ]]; then
   # 开发构建用独立 bundle id：否则和 /Applications 里的正式版同名，
   # LaunchServices 会互相抢启动，TCC 授权也会挂到错误的那一份上。
@@ -110,7 +116,8 @@ if [[ "$MODE" == "dev" ]]; then
 fi
 
 sign_bundles() {
-  codesign --force --sign "$1" --entitlements FinderExtension/FinderSync.entitlements "$EXTENSION" &&
+  codesign --force --sign "$1" --identifier "$APP_ID.copy" "$COPY_TOOL" &&
+    codesign --force --sign "$1" --entitlements FinderExtension/FinderSync.entitlements "$EXTENSION" &&
     codesign --force --sign "$1" "$APP"
 }
 
@@ -147,7 +154,7 @@ fi
 
 echo "== 校验 =="
 codesign --verify --deep --strict "$APP"
-for binary in "$OUT/MacExpert" "$OUT/MacExpertFinder"; do
+for binary in "$OUT/MacExpert" "$OUT/MacExpertFinder" "$COPY_TOOL"; do
   lipo -info "$binary" | sed 's/^/  /'
   vtool -show-build "$binary" | grep -E "minos|sdk|platform" | sed 's/^/  /'
 done
@@ -171,7 +178,7 @@ if [[ "$MODE" == "release" ]]; then
 
   LEAKED=0
   # 一次性取出二进制里的字符串：避免 strings | grep -q 在 pipefail 下被 SIGPIPE 干扰。
-  BINARY_STRINGS="$(strings "$OUT/MacExpert" "$OUT/MacExpertFinder")"
+  BINARY_STRINGS="$(strings "$OUT/MacExpert" "$OUT/MacExpertFinder" "$COPY_TOOL")"
   for pat in "${LEAK_PATTERNS[@]}"; do
     if grep -qF -e "$pat" <<< "$BINARY_STRINGS"; then
       echo "  ❌ 发布构建里仍存在测试钩子入口: $pat"

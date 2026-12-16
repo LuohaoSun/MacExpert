@@ -135,7 +135,7 @@ private func testDerivedParameters() {
 private func testFeatureRegistry() {
     checkEqual(
         Feature.allCases,
-        [.typeClip, .keyMapping, .smoothScroll, .translate, .monitor, .finder],
+        [.typeClip, .keyMapping, .smoothScroll, .translate, .monitor, .finder, .commandLine],
         "Feature.allCases 顺序与内容"
     )
 
@@ -145,6 +145,7 @@ private func testFeatureRegistry() {
     check(Feature.translate.isAvailable, "热键翻译已注册模块，应可用")
     check(Feature.monitor.isAvailable, "系统监控已注册模块，应可用")
     check(Feature.finder.isAvailable, "Finder 增强已注册模块，应可用")
+    check(Feature.commandLine.isAvailable, "命令行工具已注册模块，应可用")
 
     for feature in Feature.allCases {
         check(!feature.title.isEmpty, "\(feature.rawValue) 的标题不应为空")
@@ -200,6 +201,52 @@ private func testFeatureRegistry() {
     check(settings.isAvailable, "设置页始终可用")
     check(settings.badge == nil, "设置页没有徽章")
     checkEqual(settings.feature, nil, "设置页不属于任何 feature")
+}
+
+private func testCommandLineTools() {
+    check(TypeClipFeature.containsFile([.string, .fileURL]), "文件名回退不能作为敲入内容")
+    check(!TypeClipFeature.containsFile([.string, .html]), "普通富文本可以敲入")
+    let suite = "MacExpert.Copy.\(UUID())"
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+    let defaults = UserDefaults(suiteName: suite)!
+    let fm = FileManager.default
+    let install = CopyInstallation(app: root.appendingPathComponent("Test.app"), home: root)
+    let feature = CommandLineFeature(defaults: defaults, installation: install)
+    let originalPreview = RuntimeFlags.isRenderingPreview
+    defer {
+        RuntimeFlags.isRenderingPreview = originalPreview
+        defaults.removePersistentDomain(forName: suite)
+        try? fm.removeItem(at: root)
+    }
+    checkEqual(install.state, .unavailable, "缺少工具时禁用安装")
+    do {
+        try fm.createDirectory(at: install.executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: install.executable.path, withDestinationPath: "/usr/bin/true")
+        checkEqual(install.state, .available, "可安装命令")
+        RuntimeFlags.isRenderingPreview = true
+        try install.setInstalled(true)
+        feature.select("desktop", false)
+        checkEqual(install.state, .available, "预览不安装工具")
+        check(defaults.object(forKey: CommandLineFeature.folderKey) == nil, "预览不写入偏好")
+        RuntimeFlags.isRenderingPreview = originalPreview
+        try install.setInstalled(true)
+        try install.setInstalled(true)
+        checkEqual(install.state, .installed, "可以重复安装")
+        try install.setInstalled(false)
+        checkEqual(install.state, .available, "卸载不删除内嵌命令")
+        try Data("keep".utf8).write(to: install.link)
+        checkEqual(install.state, .occupied, "标记同名命令冲突")
+        check((try? install.setInstalled(true)) == nil, "不覆盖已有文件")
+        check((try? install.setInstalled(false)) == nil, "不卸载已有文件")
+        check((try? Data(contentsOf: install.link)) == Data("keep".utf8), "已有文件内容不变")
+        try fm.removeItem(at: install.link)
+        try fm.createSymbolicLink(atPath: install.link.path, withDestinationPath: "missing")
+        checkEqual(install.state, .occupied, "不接管其他工具留下的悬空链接")
+        check((try? install.setInstalled(false)) == nil, "不删除其他链接")
+    } catch { check(false, "命令安装隔离测试失败 \(error)") }
+    for folder in ["desktop", "documents", "downloads"] { feature.select(folder, false) }
+    checkEqual(feature.folders, ["downloads"], "至少保留一个最近文件目录")
+    checkEqual(CommandLineFeature(defaults: defaults, installation: install).folders, feature.folders, "最近文件范围重启保留")
 }
 
 // MARK: - 菜单栏图标
@@ -1744,6 +1791,7 @@ struct UnitTests {
         testClean()
         testDerivedParameters()
         testFeatureRegistry()
+        testCommandLineTools()
         testMenuBarIcon()
         testMainWindowLaunch()
         testTerminalDirectory()

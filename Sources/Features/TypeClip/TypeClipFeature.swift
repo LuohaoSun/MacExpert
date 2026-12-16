@@ -236,6 +236,10 @@ final class TypeClipFeature: ObservableObject {
         }
 
         let pb = NSPasteboard.general
+        guard !Self.containsFile(pb.types ?? []) else {
+            fail("剪贴板中是文件。要敲入文本文件的内容，请先用 copy -t 拷贝。")
+            return
+        }
         guard let raw = pb.string(forType: .string) else {
             let kinds = (pb.types ?? []).map(\.rawValue)
             let isImage = kinds.contains {
@@ -273,14 +277,23 @@ final class TypeClipFeature: ObservableObject {
 
     // MARK: 剪贴板摘要
 
-    /// 剪贴板状态摘要与可敲入性检查（边界情况：图像/文件/空文本/超长）。
+    /// 文件引用可能同时携带用于普通文本框的文件名，不应自动敲入它。
+    static func containsFile(_ types: [NSPasteboard.PasteboardType]) -> Bool {
+        types.contains(.fileURL) || types.contains(NSPasteboard.PasteboardType("NSFilenamesPboardType"))
+    }
+
+    /// 剪贴板状态摘要与可敲入性检查。
     func refreshPasteboard(force: Bool = false) {
         let pb = NSPasteboard.general
         if !force, pb.changeCount == lastPasteboardChangeCount { return }
         lastPasteboardChangeCount = pb.changeCount
-        let kinds = (pb.types ?? []).map(\.rawValue)
+        let types = pb.types ?? []
+        let kinds = types.map(\.rawValue)
 
-        if let raw = pb.string(forType: .string) {
+        if Self.containsFile(types) {
+            clipboardSummary = "剪贴板中是文件，无法直接敲入"
+            clipboardOK = false
+        } else if let raw = pb.string(forType: .string) {
             let cleaned = TyperEngine.clean(raw)
             if cleaned.isEmpty {
                 clipboardSummary = "剪贴板是空白文本（仅换行/空白），无法敲入"
@@ -298,7 +311,7 @@ final class TypeClipFeature: ObservableObject {
         }) {
             clipboardSummary = "剪贴板是图像，无法敲入"
             clipboardOK = false
-        } else if pb.data(forType: .fileURL) != nil || kinds.contains(where: { $0.contains("file") }) {
+        } else if kinds.contains(where: { $0.contains("file") }) {
             clipboardSummary = "剪贴板是文件/其他非文本内容，无法敲入"
             clipboardOK = false
         } else {

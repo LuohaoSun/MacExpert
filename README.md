@@ -2,7 +2,7 @@
 
 一组 macOS 效率工具。关掉主窗口后继续在后台运行，不占 Dock。
 
-当前版本 **1.4.2** · [下载](https://github.com/LuohaoSun/MacExpert/releases/latest) · [发布说明](Docs/RELEASE_NOTES-1.4.2.md)
+当前版本 **1.5.0** · [下载](https://github.com/LuohaoSun/MacExpert/releases/latest) · [发布说明](Docs/RELEASE_NOTES-1.5.0.md)
 
 ## 剪贴板敲入
 
@@ -51,6 +51,27 @@
 <img src="Docs/images/finder.png" width="860" alt="Finder 增强的启用方式与右键菜单说明">
 
 首次使用时，打开 MacExpert 的「Finder 增强」页，点「打开系统设置」，在「通用」→「登录项与扩展」中开启 MacExpert 的访达扩展。返回后可点「重新检查」确认状态。
+
+## 命令行工具
+
+在「命令行工具」页点「安装命令」，新开终端后就可以用 `copy`。命令随应用更新，退出 MacExpert 后仍能使用，不依赖 Homebrew。应用会在 `~/.local/bin/copy` 创建链接，遇到同名文件会提示冲突。
+
+| 命令 | 用途 |
+| --- | --- |
+| `copy "项目 报告.pdf"` | 拷贝文件，粘贴到邮件中作为附件 |
+| `copy *.jpg` | 一次拷贝多个文件 |
+| `copy -t notes.txt` | 拷贝文件中的文字 |
+| `pwd \| copy` | 拷贝终端输出 |
+| `copy -r 3` | 拷贝最近修改的三个文件 |
+| `copy -r 5m` | 拷贝过去五分钟内修改的文件 |
+| `copy -i` | 交互选择最近文件 |
+| `copy -f 发票` | 用聚焦搜索并选择文件 |
+| `copy --paste` | 将剪贴板中的文件拷贝到当前目录，重名时自动改名 |
+| `copy --clear` | 清空系统剪贴板 |
+
+`copy -r` 和 `copy -i` 的查找范围可在页面中调整。首次访问下载、桌面或文稿时，macOS 可能会询问是否允许终端访问。用 `copy --help` 查看完整用法。
+
+若命令无法使用，请用 `type -a copy` 检查同名函数与别名，并确认 `~/.local/bin` 在 `PATH` 中。「终端设置与补全」提供 zsh 配置示例。删除应用前可先在此页卸载命令。
 
 ## 安装
 
