@@ -14,6 +14,7 @@ enum Feature: String, CaseIterable, Identifiable, Hashable {
     case translate
     case monitor
     case finder
+    case commandLine
 
     var id: String { rawValue }
 
@@ -26,6 +27,7 @@ enum Feature: String, CaseIterable, Identifiable, Hashable {
         case .translate: return "热键翻译"
         case .monitor: return "系统监控"
         case .finder: return "Finder 增强"
+        case .commandLine: return "命令行工具"
         }
     }
 
@@ -37,6 +39,7 @@ enum Feature: String, CaseIterable, Identifiable, Hashable {
         case .translate: return "⌥Space 呼出 · AI 翻译与词典"
         case .monitor: return "菜单栏网速 · CPU / GPU"
         case .finder: return "右键菜单 · 在终端中打开此路径"
+        case .commandLine: return "copy · 从终端拷贝文件和文本"
         }
     }
 
@@ -48,6 +51,7 @@ enum Feature: String, CaseIterable, Identifiable, Hashable {
         case .translate: return "character.bubble"
         case .monitor: return "speedometer"
         case .finder: return "folder"
+        case .commandLine: return "terminal"
         }
     }
 

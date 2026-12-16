@@ -1,0 +1,11 @@
+#compdef copy
+_arguments -s \
+  '(-t --text)'{-t,--text}'[拷贝 UTF-8 文本内容]' \
+  '(-r --recent)'{-r,--recent}'[最近文件]::数量或时长:(1 3 5 5m 1h 1d)' \
+  '(-i --interactive)'{-i,--interactive}'[交互选择文件]::数量或时长:(3 10 30 5m 1h 1d)' \
+  '(-f --find)'{-f,--find}'[聚焦搜索]:关键词:' \
+  '--folders[搜索目录]:目录:(downloads desktop documents downloads,desktop)' \
+  '--paste[同时粘贴文件到当前目录]' '--clear[清空剪贴板]' \
+  '--conceal[添加请勿记录标记]' '(-q --quiet)'{-q,--quiet}'[静默]' \
+  '(-h --help)'{-h,--help}'[显示帮助]' '(-V --version)'{-V,--version}'[显示版本]' \
+  '*:文件:_files'

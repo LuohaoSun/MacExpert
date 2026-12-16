@@ -91,6 +91,8 @@ struct MainWindowView: View {
             MonitorView()
         case .feature(.finder):
             FinderView()
+        case .feature(.commandLine):
+            CommandLineView()
         case .settings:
             SettingsView()
         }

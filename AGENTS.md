@@ -4,10 +4,10 @@
 
 ## 当前状态
 
-- 当前版本：`1.4.2`（build `13`），发布标签 `v1.4.2`。
-- 发布资产：`MacExpert-1.4.2.dmg`，SHA-256 `7d23dabe55c27c8cb3ecbcf4e4c5371e548cc71de034fb4d31be5895f6ba615b`。
+- 当前版本：`1.5.0`（build `14`），发布标签 `v1.5.0`。
+- 发布资产：`MacExpert-1.5.0.dmg`，SHA-256 `54cb89aee9035dd971762a12eeff068a0672da0c4423c69b5a2da8d6ed5d224e`。
 - 本机安装位置：`/Applications/MacExpert.app`。
-- 单元测试：`./build.sh test`，当前 **541 项检查**。
+- 单元测试：`./build.sh test`，当前 **562 项检查**，另有 CLI 隔离测试。
 - 发布包是自签、未公证的；`spctl` 拒绝是预期行为，不要为了过 Gatekeeper 去改签名流程，除非用户明确要求产品化。
 
 ## 硬约束
@@ -31,6 +31,7 @@
 ├── Support/
 │   ├── Info.plist               # bundle id、版本、最低系统、LSUIElement
 │   └── AppIcon.icns
+├── CLI/                         # copy、zsh 补全和独立剪贴板测试
 ├── FinderExtension/             # 独立编译的 Finder Sync 扩展、清单和沙盒权限
 ├── Sources/
 │   ├── MacExpertApp.swift       # @main、Window、AppDelegate、dev hooks
@@ -125,13 +126,14 @@
     ├── RELEASE_NOTES-1.4.0.md
     ├── RELEASE_NOTES-1.4.1.md
     ├── RELEASE_NOTES-1.4.2.md
+    ├── RELEASE_NOTES-1.5.0.md
     ├── key-mapping-product-spec.md
     └── images/              # README 产品截图
 ```
 
 ## 架构
 
-- `Feature` 枚举定义六个功能页；`FeatureRegistry.modules` 是唯一模块清单。新增功能：
+- `Feature` 枚举定义七个功能页；`FeatureRegistry.modules` 是唯一模块清单。新增功能：
   1. 在 `Feature` 加 case 和标题/图标；
   2. 实现 `FeatureModule`（状态、热键、生命周期）；
   3. 注册到 `FeatureRegistry.modules`；
@@ -190,6 +192,11 @@
 - `NetworkProcessSampler` 只在网络详情打开时创建 manager，关闭即销毁；框架或符号缺失时显示“当前系统无法读取进程流量”，不要影响其他监控功能。
 - 不申请辅助功能权限；菜单栏空间不足时系统可能隐藏图标，这属于系统行为。
 
+### 命令行工具
+
+- `CLI/*.swift` 独立编译为 `Contents/Helpers/copy`，先于宿主签名。应用只管理 `~/.local/bin/copy` 链接，不覆盖已有文件。
+- 正式应用和命令共享 `copy.recentFolders`。通过 `CLI/test.sh` 的命名剪贴板测试，不操作用户通用剪贴板。
+
 ### Finder 增强
 
 - 扩展只处理单个文件夹和窗口空白处，分别使用 `selectedItemURLs()` 和 `targetedURL()`。仅登记卷根目录，不扫描文件树。
@@ -209,7 +216,7 @@
 ## 构建与测试
 
 ```sh
-./build.sh test      # 只跑纯逻辑单测，不启动 App、不碰剪贴板
+./build.sh test      # 运行单测与 CLI 隔离测试，不启动 App、不碰通用剪贴板
 ./build.sh dev       # 开发构建，带 dev hooks，bundle id 改为 com.slh.macexpert.dev
 ./build.sh release   # 发布构建，排除 Sources/Dev，扫描并移除 dev hook 字符串
 ./make-dmg.sh        # release 构建 + 生成 build/release/MacExpert-<版本>.dmg
@@ -251,5 +258,5 @@
 
 - 产品说明：`README.md`
 - 键映射详细规格：`Docs/key-mapping-product-spec.md`
-- 当前版本发布说明：`Docs/RELEASE_NOTES-1.4.2.md`
+- 当前版本发布说明：`Docs/RELEASE_NOTES-1.5.0.md`
 - 签名脚本：`Scripts/setup-dev-signing.sh`

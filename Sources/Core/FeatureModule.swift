@@ -33,6 +33,7 @@ enum FeatureRegistry {
         TranslationFeature.shared,
         MonitorFeature.shared,
         FinderFeature.shared,
+        CommandLineFeature.shared,
     ]
 
     static func module(for feature: Feature) -> FeatureModule? {
